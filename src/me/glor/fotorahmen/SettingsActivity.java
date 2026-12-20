@@ -25,8 +25,8 @@ public class SettingsActivity extends Activity {
     private Config cfg;
     private LinearLayout col;
     private TextView info;
-    private EditText url, user, pass, interval, sync, transition, nightStart, nightEnd;
-    private Switch shuffle, clock, fill, autoUpdate;
+    private EditText brightness, url, user, pass, interval, sync, transition, nightStart, nightEnd;
+    private Switch shuffle, clock, fill, autoUpdate, screenCache, preload;
 
     private final BroadcastReceiver changed = new BroadcastReceiver() {
         public void onReceive(Context c, Intent i) {
@@ -82,6 +82,7 @@ public class SettingsActivity extends Activity {
         header("Anzeige");
         interval = field("Sekunden pro Foto", "" + cfg.intervalSec(), InputType.TYPE_CLASS_NUMBER, "intervalSec");
         transition = field("Überblendung (ms)", "" + cfg.transitionMs(), InputType.TYPE_CLASS_NUMBER, "transitionMs");
+        brightness = field("Helligkeit in % (0 = System)", "" + cfg.brightness(), InputType.TYPE_CLASS_NUMBER, "brightness");
         shuffle = toggle("Zufällige Reihenfolge", cfg.shuffle(), "shuffle");
         clock = toggle("Uhr anzeigen", cfg.showClock(), "showClock");
         fill = toggle("Bildschirm füllen (zuschneiden)", "fill".equals(cfg.fit()), "fit");
@@ -93,6 +94,26 @@ public class SettingsActivity extends Activity {
         header("Abgleich & Updates");
         sync = field("Neue Fotos suchen alle … Minuten", "" + cfg.syncMinutes(), InputType.TYPE_CLASS_NUMBER, "syncMinutes");
         autoUpdate = toggle("Automatische Updates", cfg.autoUpdate(), "autoUpdate");
+
+        header("Leistung");
+        screenCache = toggle("Bildschirm-Vorschauen (schneller Bildwechsel)", cfg.screenCache(), "screenCache");
+        preload = toggle("Vorheriges und nächstes Foto vorladen", cfg.preload(), "preload");
+        TextView perfHint = new TextView(this);
+        perfHint.setTextColor(0xFF6E7488);
+        perfHint.setTextSize(13);
+        perfHint.setText("Volle Auflösung wird beim Zoomen nachgeladen.");
+        col.addView(perfHint);
+        Button clearCache = button("Vorschau-Cache leeren", false, new View.OnClickListener() {
+            public void onClick(View v) {
+                ScreenCache.clear(SettingsActivity.this);
+                info.setText("Vorschau-Cache geleert – wird beim nächsten Abgleich neu erstellt");
+            }
+        });
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-2, dp(44));
+        clp.topMargin = dp(10);
+        clearCache.setLayoutParams(clp);
+        clearCache.setPadding(dp(20), 0, dp(20), 0);
+        col.addView(clearCache);
 
         LinearLayout row = new LinearLayout(this);
         row.setPadding(0, dp(24), 0, 0);
@@ -166,6 +187,9 @@ public class SettingsActivity extends Activity {
         e.putBoolean("showClock", clock.isChecked());
         e.putString("fit", fill.isChecked() ? "fill" : "fit");
         e.putBoolean("autoUpdate", autoUpdate.isChecked());
+        e.putInt("brightness", Math.max(0, Math.min(100, num(brightness, 0))));
+        e.putBoolean("screenCache", screenCache.isChecked());
+        e.putBoolean("preload", preload.isChecked());
         e.apply();
     }
 

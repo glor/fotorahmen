@@ -7,5 +7,8 @@
   "fit": "fit",
   "nightStart": "22:30",
   "nightEnd": "07:00",
-  "autoUpdate": true
+  "autoUpdate": true,
+  "brightness": 0,
+  "screenCache": true,
+  "preload": true
 }

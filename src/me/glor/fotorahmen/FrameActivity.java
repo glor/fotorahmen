@@ -99,6 +99,11 @@ public class FrameActivity extends Activity {
         buildUi();
         gestures = new GestureDetector(this, new Gestures());
         scaler = new ScaleGestureDetector(this, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            public boolean onScaleBegin(ScaleGestureDetector d) {
+                ensureFull();
+                return true;
+            }
+
             public boolean onScale(ScaleGestureDetector d) {
                 front.zoomBy(d.getScaleFactor(), d.getFocusX(), d.getFocusY());
                 return true;
@@ -249,6 +254,7 @@ public class FrameActivity extends Activity {
         else Collections.sort(n);
         photos.clear();
         photos.addAll(n);
+        ready.clear();
         if (photos.isEmpty()) {
             index = -1;
             front.setPhoto(null, 0, false);
@@ -278,34 +284,122 @@ public class FrameActivity extends Activity {
         show(i, true);
     }
 
+    /** Decoded display bitmaps for previous/current/next photo; rot is baked in when from the screen cache. */
+    private static final class Slot {
+        final Bitmap bmp;
+        final int rot;
+        Slot(Bitmap b, int r) { bmp = b; rot = r; }
+    }
+
+    private final java.util.Map<File, Slot> ready = new java.util.HashMap<>();
+    private final java.util.Set<File> pending = new java.util.HashSet<>();
+    private File fullLoaded;
+
+    /** Loader thread: screen copy (fast) or, with the cache off, the downsampled original. */
+    private Slot loadSlot(File f) {
+        if (cfg.screenCache()) {
+            File sc = ScreenCache.ensure(this, f);
+            if (sc != null) {
+                Bitmap b = BitmapFactory.decodeFile(sc.getPath());
+                if (b != null) return new Slot(b, 0);
+            }
+        }
+        int w = Math.max(front.getWidth(), 1280), hh = Math.max(front.getHeight(), 800);
+        Bitmap b = decode(f, w, hh);
+        return b == null ? null : new Slot(b, rotation(f));
+    }
+
+    private File at(int i) {
+        int n = photos.size();
+        return photos.get(((i % n) + n) % n);
+    }
+
+    /** Keep only prev/current/next decoded and start loading the missing neighbours. */
+    private void preload() {
+        if (photos.isEmpty()) return;
+        java.util.Set<File> want = new java.util.HashSet<>();
+        want.add(at(index));
+        if (cfg.preload()) {
+            want.add(at(index + 1));
+            want.add(at(index - 1));
+        }
+        ready.keySet().retainAll(want);
+        for (final File f : want) {
+            if (ready.containsKey(f) || pending.contains(f)) continue;
+            pending.add(f);
+            loader.execute(new Runnable() {
+                public void run() {
+                    final Slot s = loadSlot(f);
+                    h.post(new Runnable() {
+                        public void run() {
+                            pending.remove(f);
+                            if (s != null && photos.contains(f)) ready.put(f, s);
+                        }
+                    });
+                }
+            });
+        }
+    }
+
     /** animate=false for manual steps: switch instantly, no crossfade. */
     private void show(int i, final boolean animate) {
         h.removeCallbacks(advance);
         if (photos.isEmpty()) return;
         final int n = photos.size();
         final int target = ((i % n) + n) % n;
-        if (cfg.shuffle() && i >= n && target == 0) Collections.shuffle(photos);
+        if (cfg.shuffle() && i >= n && target == 0) {
+            Collections.shuffle(photos);
+            ready.clear();
+        }
         final File f = photos.get(target);
         final int seq = ++loadSeq;
+        Slot s = ready.get(f);
+        if (s != null) {
+            display(target, s, animate);
+            return;
+        }
+        loader.execute(new Runnable() {
+            public void run() {
+                final Slot s = loadSlot(f);
+                h.post(new Runnable() {
+                    public void run() {
+                        if (seq != loadSeq || isFinishing()) return;
+                        if (s == null) { // unreadable: skip
+                            photos.remove(f);
+                            if (!photos.isEmpty()) show(target, animate);
+                            return;
+                        }
+                        ready.put(f, s);
+                        display(target, s, animate);
+                    }
+                });
+            }
+        });
+    }
+
+    private void display(int target, Slot s, boolean animate) {
+        index = target;
+        fullLoaded = null;
+        crossfade(s.bmp, s.rot, animate);
+        schedule();
+        preload();
+    }
+
+    /** Swap in the full-resolution original when the user starts zooming. */
+    private void ensureFull() {
+        if (photos.isEmpty() || index < 0) return;
+        final File f = photos.get(index);
+        if (f.equals(fullLoaded)) return;
+        fullLoaded = f;
+        final PhotoView v = front;
         final int w = Math.max(front.getWidth(), 1280), hh = Math.max(front.getHeight(), 800);
         loader.execute(new Runnable() {
             public void run() {
-                final Bitmap bmp = decode(f, w, hh);
+                final Bitmap b = decode(f, w, hh);
                 final int rot = rotation(f);
                 h.post(new Runnable() {
                     public void run() {
-                        if (seq != loadSeq || isFinishing()) {
-                            if (bmp != null) bmp.recycle();
-                            return;
-                        }
-                        index = target;
-                        if (bmp == null) { // unreadable: skip
-                            photos.remove(f);
-                            show(target);
-                            return;
-                        }
-                        crossfade(bmp, rot, animate);
-                        schedule();
+                        if (b != null && v == front && f.equals(fullLoaded)) v.upgrade(b, rot);
                     }
                 });
             }
@@ -314,8 +408,7 @@ public class FrameActivity extends Activity {
 
     private void crossfade(Bitmap bmp, int rot, boolean animate) {
         final PhotoView in = back, out = front;
-        final Bitmap old = in.setPhoto(bmp, rot, "fill".equals(cfg.fit()));
-        if (old != null && old != out.bitmap()) old.recycle();
+        in.setPhoto(bmp, rot, "fill".equals(cfg.fit()));
         front = in;
         back = out;
         in.bringToFront();
@@ -434,7 +527,8 @@ public class FrameActivity extends Activity {
             lp.screenBrightness = 0.01f; // dim until the system screen timeout turns it off
         } else {
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-            lp.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
+            int br = cfg.brightness();
+            lp.screenBrightness = br == 0 ? WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE : br / 100f;
         }
         getWindow().setAttributes(lp);
     }
@@ -508,7 +602,10 @@ public class FrameActivity extends Activity {
         @Override
         public boolean onDoubleTap(MotionEvent e) {
             if (front.isZoomed()) front.resetZoom();
-            else front.zoomBy(2.5f, e.getX(), e.getY());
+            else {
+                ensureFull();
+                front.zoomBy(2.5f, e.getX(), e.getY());
+            }
             return true;
         }
 

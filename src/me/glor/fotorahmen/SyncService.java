@@ -106,6 +106,8 @@ public class SyncService extends IntentService {
                 }
             }
             ed.apply();
+            ScreenCache.prune(this, dir);
+            if (cfg.screenCache()) for (String ln : keep) ScreenCache.ensure(this, new File(dir, ln));
             p.edit().putLong("lastSync", System.currentTimeMillis()).putString("lastError", error).apply();
 
             writeStatus(dav, cfg, keep.size(), error);

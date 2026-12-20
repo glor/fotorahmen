@@ -51,6 +51,12 @@ public final class Config {
     /** "HH:MM" or empty = no night mode. */
     public String nightStart() { return s("nightStart", "22:30"); }
     public String nightEnd() { return s("nightEnd", "07:00"); }
+    /** Daytime screen brightness 1-100 %, or 0 = system setting. */
+    public int brightness() { return Math.max(0, Math.min(100, i("brightness", 0))); }
+    /** Pre-scaled screen-resolution copies for fast photo switching. */
+    public boolean screenCache() { return b("screenCache", true); }
+    /** Keep previous and next photo decoded in memory. */
+    public boolean preload() { return b("preload", true); }
     public boolean autoUpdate() { return b("autoUpdate", true); }
 
     public static boolean isRemoteKey(JSONObject remote, String k) { return remote.has(k); }

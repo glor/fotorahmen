@@ -35,6 +35,15 @@ public class PhotoView extends View {
 
     public Bitmap bitmap() { return bmp; }
 
+    /** Replace the bitmap with a higher-resolution one of the same photo, keeping the current zoom/pan. */
+    public void upgrade(Bitmap b, int rot) {
+        bmp = b;
+        rotation = rot;
+        computeBase();
+        clamp();
+        invalidate();
+    }
+
     @Override
     protected void onSizeChanged(int w, int h, int ow, int oh) {
         computeBase();
