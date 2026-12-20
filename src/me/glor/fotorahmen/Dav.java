@@ -106,18 +106,10 @@ public final class Dav {
     }
 
     public List<Entry> list() throws IOException {
+        // Android's HttpURLConnection refuses a request body for PROPFIND; an empty body means allprop.
         HttpURLConnection c = open(base, "PROPFIND");
-        byte[] body = ("<?xml version=\"1.0\" encoding=\"utf-8\"?><d:propfind xmlns:d=\"DAV:\"><d:prop>"
-                + "<d:resourcetype/><d:getcontentlength/><d:getetag/><d:getlastmodified/>"
-                + "</d:prop></d:propfind>").getBytes(UTF8());
-        c.setDoOutput(true);
         c.setRequestProperty("Depth", "1");
-        c.setRequestProperty("Content-Type", "application/xml; charset=utf-8");
-        c.setFixedLengthStreamingMode(body.length);
         try {
-            OutputStream o = c.getOutputStream();
-            o.write(body);
-            o.close();
             check(c);
             return parse(c.getInputStream());
         } finally {
