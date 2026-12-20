@@ -68,6 +68,16 @@ public class SettingsActivity extends Activity {
         url = field("Ordner-URL", cfg.url(), InputType.TYPE_TEXT_VARIATION_URI, null);
         user = field("Benutzer", cfg.user(), InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, null);
         pass = field("Passwort", cfg.pass(), InputType.TYPE_TEXT_VARIATION_PASSWORD, null);
+        Switch show = toggle("Passwort anzeigen", false, null);
+        show.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
+            public void onCheckedChanged(android.widget.CompoundButton b, boolean on) {
+                int sel = pass.getSelectionEnd();
+                pass.setInputType(InputType.TYPE_CLASS_TEXT | (on
+                        ? InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD : InputType.TYPE_TEXT_VARIATION_PASSWORD));
+                pass.setTypeface(Typeface.DEFAULT);
+                pass.setSelection(Math.max(0, sel));
+            }
+        });
 
         header("Anzeige");
         interval = field("Sekunden pro Foto", "" + cfg.intervalSec(), InputType.TYPE_CLASS_NUMBER, "intervalSec");
