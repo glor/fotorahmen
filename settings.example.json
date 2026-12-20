@@ -1,0 +1,11 @@
+{
+  "intervalSec": 20,
+  "syncMinutes": 10,
+  "transitionMs": 1200,
+  "shuffle": true,
+  "showClock": true,
+  "fit": "fit",
+  "nightStart": "22:30",
+  "nightEnd": "07:00",
+  "autoUpdate": true
+}
