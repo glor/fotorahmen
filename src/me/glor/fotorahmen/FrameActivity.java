@@ -32,7 +32,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public class FrameActivity extends Activity {
-    private static final long IDLE_RESUME_MS = 60000, OVERLAY_MS = 6000, NIGHT_TOUCH_MS = 5 * 60000;
+    private static final long IDLE_RESUME_MS = 60000, OVERLAY_MS = 12000, NIGHT_TOUCH_MS = 5 * 60000;
 
     private final Handler h = new Handler(Looper.getMainLooper());
     private final ExecutorService loader = Executors.newSingleThreadExecutor();
@@ -270,11 +270,16 @@ public class FrameActivity extends Activity {
 
     private void step(int d) {
         front.resetZoom();
-        show(index + d);
+        show(index + d, false);
         if (overlay.getVisibility() == View.VISIBLE) showOverlay();
     }
 
     private void show(int i) {
+        show(i, true);
+    }
+
+    /** animate=false for manual steps: switch instantly, no crossfade. */
+    private void show(int i, final boolean animate) {
         h.removeCallbacks(advance);
         if (photos.isEmpty()) return;
         final int n = photos.size();
@@ -299,7 +304,7 @@ public class FrameActivity extends Activity {
                             show(target);
                             return;
                         }
-                        crossfade(bmp, rot);
+                        crossfade(bmp, rot, animate);
                         schedule();
                     }
                 });
@@ -307,7 +312,7 @@ public class FrameActivity extends Activity {
         });
     }
 
-    private void crossfade(Bitmap bmp, int rot) {
+    private void crossfade(Bitmap bmp, int rot, boolean animate) {
         final PhotoView in = back, out = front;
         final Bitmap old = in.setPhoto(bmp, rot, "fill".equals(cfg.fit()));
         if (old != null && old != out.bitmap()) old.recycle();
@@ -318,7 +323,7 @@ public class FrameActivity extends Activity {
         empty.bringToFront();
         nightCover.bringToFront();
         overlay.bringToFront();
-        int ms = cfg.transitionMs();
+        int ms = animate ? cfg.transitionMs() : 0;
         in.animate().cancel();
         out.animate().cancel();
         in.setAlpha(ms == 0 ? 1 : 0);
@@ -454,7 +459,8 @@ public class FrameActivity extends Activity {
         }
     }
 
-    private boolean buttonGesture;
+    private boolean buttonGesture, multiTouch;
+    private float downX, downY;
 
     @Override
     public boolean dispatchTouchEvent(MotionEvent e) {
@@ -465,6 +471,19 @@ public class FrameActivity extends Activity {
         if (buttonGesture) {
             showOverlay();
             return true;
+        }
+        if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            downX = e.getX();
+            downY = e.getY();
+            multiTouch = false;
+        } else if (e.getActionMasked() == MotionEvent.ACTION_POINTER_DOWN) multiTouch = true;
+        else if (e.getActionMasked() == MotionEvent.ACTION_UP && !multiTouch && !front.isZoomed()) {
+            float dx = e.getX() - downX, dy = e.getY() - downY;
+            if (Math.abs(dx) > dp(60) && Math.abs(dx) > 1.5f * Math.abs(dy)) {
+                step(dx < 0 ? 1 : -1);
+                gestures.onTouchEvent(MotionEvent.obtain(e.getDownTime(), e.getEventTime(), MotionEvent.ACTION_CANCEL, e.getX(), e.getY(), 0));
+                return true;
+            }
         }
         scaler.onTouchEvent(e);
         if (!scaler.isInProgress()) gestures.onTouchEvent(e);
@@ -496,14 +515,6 @@ public class FrameActivity extends Activity {
         @Override
         public boolean onScroll(MotionEvent a, MotionEvent b, float dx, float dy) {
             if (front.isZoomed()) front.panBy(dx, dy);
-            return true;
-        }
-
-        @Override
-        public boolean onFling(MotionEvent a, MotionEvent b, float vx, float vy) {
-            if (front.isZoomed() || a == null) return false;
-            float dx = b.getX() - a.getX();
-            if (Math.abs(dx) > dp(80) && Math.abs(vx) > Math.abs(vy)) step(dx < 0 ? 1 : -1);
             return true;
         }
     }
